@@ -10,6 +10,7 @@ import { toUiError } from "../../../lib/errors";
 import type { PreviewVariant } from "../../../preview/protocol";
 import { PageHeader } from "../../../app/PageHeader";
 import { CreateForm } from "../create/CreateForm";
+import { useDesignMode } from "../create/useDesignMode";
 import {
   EMPTY_CREATE_FORM_VALUES,
   buildStarterTemplate,
@@ -130,6 +131,14 @@ export function EditDraftPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, catalogueReady, debouncedHtml, debouncedSubject, action, actionType, previewVariant]);
+
+  const designMode = useDesignMode({
+    html: values.html,
+    onHtmlChange: (html) => handleFieldChange("html", html),
+    request: canRender
+      ? { action, actionType, subject: values.subject.trim() || undefined, variant: previewVariant }
+      : null,
+  });
 
   function handlePreviewVariantChange(next: PreviewVariant) {
     setPreviewVariant(next);
@@ -317,6 +326,8 @@ export function EditDraftPage() {
         onRenderPreview={handleRenderPreview}
         live={live}
         onLiveChange={setLive}
+        design={designMode.design}
+        onEnterDesign={designMode.enter}
         onFieldChange={handleFieldChange}
         onAuthorEmailChange={handleAuthorEmailChange}
         onSubmit={handleSubmit}
