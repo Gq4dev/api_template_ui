@@ -20,7 +20,7 @@ import { deriveTemplateKey } from "../../../lib/collector";
 import { AvailableVariables } from "./AvailableVariables";
 import { FormatToolbar } from "./FormatToolbar";
 import { InsertBlocks } from "./InsertBlocks";
-import { PreviewPanel } from "./PreviewPanel";
+import { PreviewPanel, type PreviewPlacement } from "./PreviewPanel";
 import { insertSnippet, wrapSelection } from "./blockSnippets";
 import type { CreateFormFieldErrors, CreateFormValues } from "./createForm.logic";
 
@@ -63,6 +63,10 @@ interface CreateFormProps {
   /** Live preview: re-renders on its own a moment after you stop typing. */
   live: boolean;
   onLiveChange: (live: boolean) => void;
+  /** Starts placing an image by clicking in the preview. Optional. */
+  onPlaceImage?: (snippet: string) => void;
+  /** Placement mode for the preview, when an image is being placed. */
+  placement?: PreviewPlacement | null;
   // --- form ---
   onFieldChange: <K extends keyof CreateFormValues>(
     field: K,
@@ -99,6 +103,8 @@ export function CreateForm({
   onRenderPreview,
   live,
   onLiveChange,
+  onPlaceImage,
+  placement,
   onFieldChange,
   onAuthorEmailChange,
   onSubmit,
@@ -337,6 +343,7 @@ export function CreateForm({
         <InsertBlocks
           variables={catalogue?.variables ?? []}
           onInsert={handleInsertBlock}
+          onPlaceImage={onPlaceImage}
         />
 
         <FormatToolbar onWrap={handleWrap} />
@@ -414,6 +421,7 @@ export function CreateForm({
               onRender={onRenderPreview}
               live={live}
               onLiveChange={onLiveChange}
+              placement={placement}
             />
           </Box>
         </Grid.Col>

@@ -8,6 +8,8 @@ interface InsertBlocksProps {
   disabled?: boolean;
   /** Called with the text to splice in at the caret. */
   onInsert: (snippet: string) => void;
+  /** Starts placing an image by clicking in the preview. Optional. */
+  onPlaceImage?: (snippet: string) => void;
 }
 
 /**
@@ -23,7 +25,7 @@ interface InsertBlocksProps {
  * by design. Picking from the action's own catalogue removes that class of bug
  * rather than asking people to proofread.
  */
-export function InsertBlocks({ variables, disabled, onInsert }: InsertBlocksProps) {
+export function InsertBlocks({ variables, disabled, onInsert, onPlaceImage }: InsertBlocksProps) {
   return (
     <Group gap="xs" align="center" wrap="wrap">
       <Text size="xs" c="dimmed">
@@ -67,7 +69,7 @@ export function InsertBlocks({ variables, disabled, onInsert }: InsertBlocksProp
         </Menu.Dropdown>
       </Menu>
 
-      <ImagePicker disabled={disabled} onInsert={onInsert} />
+      <ImagePicker disabled={disabled} onInsert={onInsert} onPlace={onPlaceImage} />
     </Group>
   );
 }

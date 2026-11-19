@@ -18,6 +18,7 @@ import type { PreviewVariant } from "../../../preview/protocol";
 import { PageHeader } from "../../../app/PageHeader";
 import { CreateForm } from "./CreateForm";
 import { SourceVersionNotice } from "./SourceVersionNotice";
+import { useImagePlacement } from "./useImagePlacement";
 import {
   EMPTY_CREATE_FORM_VALUES,
   buildCreatePayload,
@@ -227,6 +228,14 @@ export function CreatePage() {
     // re-fire on every state transition of the render it just started.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, catalogueReady, debouncedHtml, debouncedSubject, action, actionType, previewVariant]);
+
+  const imagePlacement = useImagePlacement({
+    html: values.html,
+    onHtmlChange: (html) => handleFieldChange("html", html),
+    request: canRender
+      ? { action, actionType, subject: values.subject.trim() || undefined, variant: previewVariant }
+      : null,
+  });
 
   function handlePreviewVariantChange(next: PreviewVariant) {
     setPreviewVariant(next);
@@ -457,6 +466,8 @@ export function CreatePage() {
           onRenderPreview={handleRenderPreview}
           live={live}
           onLiveChange={setLive}
+          onPlaceImage={imagePlacement.start}
+          placement={imagePlacement.placement}
           onFieldChange={handleFieldChange}
           onAuthorEmailChange={handleAuthorEmailChange}
           onSubmit={handleSubmit}

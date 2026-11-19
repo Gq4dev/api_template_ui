@@ -1,14 +1,25 @@
 import {
   Alert,
   Button,
+  Center,
   Group,
+  Loader,
   SegmentedControl,
   Stack,
   Switch,
   Text,
 } from "@mantine/core";
 import type { PreviewVariant, RenderResult } from "../../../preview/protocol";
-import { RenderedEmail } from "../RenderedEmail";
+import { RenderedEmail, type PickSide } from "../RenderedEmail";
+
+/** Placing an image by clicking in the preview; see placement.logic.ts. */
+export interface PreviewPlacement {
+  /** The render of the position-annotated copy of the source. */
+  result: RenderResult | null;
+  isRendering: boolean;
+  onPick: (pos: number, side: PickSide) => void;
+  onCancel: () => void;
+}
 
 interface PreviewPanelProps {
   variant: PreviewVariant;
@@ -22,6 +33,8 @@ interface PreviewPanelProps {
   /** Re-render on its own shortly after typing stops. */
   live?: boolean;
   onLiveChange?: (live: boolean) => void;
+  /** When set, the preview is in placement mode instead of plain viewing. */
+  placement?: PreviewPlacement | null;
 }
 
 const FAILURE_TITLES: Record<string, string> = {
@@ -42,6 +55,7 @@ export function PreviewPanel({
   onRender,
   live,
   onLiveChange,
+  placement,
 }: PreviewPanelProps) {
   const failure = result && !result.ok ? result : null;
   const success = result && result.ok ? result : null;
@@ -170,9 +184,41 @@ export function PreviewPanel({
         </Alert>
       ) : null}
 
-      {success ? (
+      {placement ? (
+        <PlacementView placement={placement} />
+      ) : success ? (
         <RenderedEmail subject={success.subject} html={success.html} />
       ) : null}
+    </Stack>
+  );
+}
+
+function PlacementView({ placement }: { placement: PreviewPlacement }) {
+  const rendered = placement.result && placement.result.ok ? placement.result : null;
+  return (
+    <Stack gap="xs">
+      <Alert color="blue" title="Elegí dónde va la imagen">
+        <Text size="sm">
+          Hacé click en un elemento de tu contenido: en su mitad de arriba la imagen
+          va antes, en la de abajo va después. El header y el footer de la
+          plataforma no se pueden elegir.
+        </Text>
+        <Button size="compact-xs" variant="default" mt="xs" onClick={placement.onCancel}>
+          Cancelar
+        </Button>
+      </Alert>
+      {placement.isRendering && !rendered ? (
+        <Center py="xl">
+          <Loader size="sm" />
+        </Center>
+      ) : rendered ? (
+        <RenderedEmail subject={rendered.subject} html={rendered.html} onPick={placement.onPick} />
+      ) : (
+        <Text size="sm" c="dimmed">
+          No se pudo renderizar la vista para elegir el lugar. Corregí el HTML body
+          o insertá la imagen en el cursor.
+        </Text>
+      )}
     </Stack>
   );
 }
