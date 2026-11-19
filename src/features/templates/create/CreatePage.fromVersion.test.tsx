@@ -124,6 +124,15 @@ function renderFromSource(source: TemplateContentResponse = SOURCE) {
   return { user, client };
 }
 
+/**
+ * Design mode is on by default and folds the raw HTML away; these tests edit
+ * the HTML itself, so they open it the way an author would.
+ */
+async function revealHtml(user: ReturnType<typeof userEvent.setup>) {
+  const toggle = screen.queryByRole("button", { name: "Ver HTML (avanzado)" });
+  if (toggle) await user.click(toggle);
+}
+
 function textbox(name: RegExp): HTMLInputElement {
   return screen.getByRole("textbox", { name }) as HTMLInputElement;
 }
@@ -157,6 +166,7 @@ describe("CreatePage — create from an existing version", () => {
     const { user, client } = renderFromSource();
     await screen.findByDisplayValue("<p>original</p>");
 
+    await revealHtml(user);
     await user.clear(textbox(/^html body$/i));
     await user.type(textbox(/^html body$/i), "<p>local</p>");
 
@@ -184,6 +194,7 @@ describe("CreatePage — create from an existing version", () => {
     const { user } = renderFromSource();
     await screen.findByDisplayValue("<p>original</p>");
 
+    await revealHtml(user);
     await user.clear(textbox(/^html body$/i));
     await user.type(textbox(/^html body$/i), "<p>edited</p>");
     await user.clear(textbox(/^subject$/i));

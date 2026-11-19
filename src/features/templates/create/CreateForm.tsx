@@ -1,8 +1,9 @@
-import { useRef, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   Alert,
   Box,
   Button,
+  Collapse,
   Grid,
   Group,
   Stack,
@@ -111,6 +112,10 @@ export function CreateForm({
 }: CreateFormProps) {
   const isEdit = mode === "edit";
   const htmlRef = useRef<HTMLTextAreaElement>(null);
+  // Design mode makes the preview the canvas; the raw HTML steps back.
+  const designOn = !!design;
+  const [showHtml, setShowHtml] = useState(false);
+  const htmlVisible = !designOn || showHtml || !!fieldErrors.html;
 
   /*
     A collector turns the template key from something you may type into
@@ -197,7 +202,7 @@ export function CreateForm({
         a preview of anything.
       */}
       <Grid gap="lg" mt="md">
-        <Grid.Col span={{ base: 12, lg: 7 }}>
+        <Grid.Col span={{ base: 12, lg: designOn ? 4 : 7 }}>
       <Stack gap="md">
         {isEdit ? (
           <Alert color="yellow" title="Estás editando un borrador">
@@ -340,6 +345,26 @@ export function CreateForm({
           </Tooltip>
         </Group>
 
+        {designOn ? (
+          <Group justify="space-between" align="center">
+            <Text size="sm" c="dimmed">
+              Estás editando en la vista previa. El HTML sigue disponible para
+              lo que el modo diseño no cubre.
+            </Text>
+            <Button
+              size="compact-xs"
+              variant="default"
+              onClick={() => setShowHtml((open) => !open)}
+            >
+              {htmlVisible ? "Ocultar HTML" : "Ver HTML (avanzado)"}
+            </Button>
+          </Group>
+        ) : null}
+
+        {/* Collapsed, not unmounted: the toolbars insert at the textarea's
+            caret through htmlRef, and an error must still be reachable. */}
+        <Collapse expanded={htmlVisible}>
+        <Stack gap="md">
         <InsertBlocks
           variables={catalogue?.variables ?? []}
           onInsert={handleInsertBlock}
@@ -360,8 +385,13 @@ export function CreateForm({
           ff="monospace"
           value={values.html}
           onChange={(event) => onFieldChange("html", event.currentTarget.value)}
+          // Whoever is typing HTML keeps it open: design mode switching on
+          // mid-sentence must not fold the textarea away from under the caret.
+          onFocus={() => setShowHtml(true)}
           error={fieldErrors.html}
         />
+        </Stack>
+        </Collapse>
 
         <AvailableVariables
           catalogue={catalogue}
@@ -408,7 +438,7 @@ export function CreateForm({
       </Stack>
         </Grid.Col>
 
-        <Grid.Col span={{ base: 12, lg: 5 }}>
+        <Grid.Col span={{ base: 12, lg: designOn ? 8 : 5 }}>
           <Box style={{ position: "sticky", top: 16 }}>
             <PreviewPanel
               variant={previewVariant}

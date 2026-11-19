@@ -93,6 +93,15 @@ function renderEditPage() {
   return user;
 }
 
+/**
+ * Design mode is on by default and folds the raw HTML away; these tests edit
+ * the HTML itself, so they open it the way an author would.
+ */
+async function revealHtml(user: ReturnType<typeof userEvent.setup>) {
+  const toggle = screen.queryByRole("button", { name: "Ver HTML (avanzado)" });
+  if (toggle) await user.click(toggle);
+}
+
 function htmlBody(): HTMLTextAreaElement {
   return screen.getByRole("textbox", {
     name: /^html body$/i,
@@ -124,6 +133,7 @@ describe("EditDraftPage", () => {
     const user = renderEditPage();
     await screen.findByDisplayValue(/original/);
 
+    await revealHtml(user);
     await user.clear(htmlBody());
     await user.type(htmlBody(), "<p>fixed</p>");
     await user.click(screen.getByRole("button", { name: /guardar cambios/i }));
@@ -169,6 +179,7 @@ describe("EditDraftPage", () => {
     const user = renderEditPage();
     await screen.findByDisplayValue(/original/);
 
+    await revealHtml(user);
     await user.clear(htmlBody());
     await user.type(htmlBody(), "<p>local</p>");
     await user.click(screen.getByRole("button", { name: /guardar cambios/i }));
