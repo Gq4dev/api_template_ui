@@ -131,10 +131,30 @@ export function alignWrap(alignment: string) {
   return { open: `<div style="text-align:${alignment};">`, close: "</div>" };
 }
 
-/** An <img> with the attributes mail clients need. */
-export function imageSnippet(path: string, alt = ""): string {
+function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * An <img> for an image from the API's catalogue (/imagenes).
+ *
+ * Uses the absolute `publicUrl`, not `{{ resources_base_url }}`: catalogue
+ * images live on the CDN, not on the legacy asset host, and the public URL is
+ * what the API tells templates to embed. The natural width goes in as an
+ * attribute because Outlook ignores CSS widths on images.
+ */
+export function catalogueImageSnippet(image: {
+  name: string;
+  publicUrl: string;
+  width: number;
+}): string {
+  const width = image.width > 0 ? ` width="${image.width}"` : "";
   return (
-    `<img src="{{ resources_base_url }}/${path}" alt="${alt}"\n` +
+    `<img src="${escapeAttribute(image.publicUrl)}" alt="${escapeAttribute(image.name)}"${width}\n` +
     `     style="display:block;border:0;max-width:100%;margin:0 auto;" />`
   );
 }

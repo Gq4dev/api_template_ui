@@ -339,7 +339,7 @@ export function CreateForm({
           onInsert={handleInsertBlock}
         />
 
-        <FormatToolbar onWrap={handleWrap} onInsert={handleInsertBlock} />
+        <FormatToolbar onWrap={handleWrap} />
 
         <Textarea
           ref={htmlRef}

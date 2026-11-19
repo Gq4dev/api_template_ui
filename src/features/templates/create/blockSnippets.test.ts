@@ -3,13 +3,12 @@ import {
   BLOCK_SNIPPETS,
   BRAND_COLORS,
   alignWrap,
+  catalogueImageSnippet,
   colorWrap,
-  imageSnippet,
   insertSnippet,
   variableSnippet,
   wrapSelection,
 } from "./blockSnippets";
-import { ALL_ASSET_PATHS } from "./emailAssets";
 
 describe("insertSnippet", () => {
   // Blocks are separated by a blank line, not a bare newline: these snippets are
@@ -166,34 +165,30 @@ describe("format helpers", () => {
   });
 });
 
-describe("imageSnippet", () => {
-  it("routes through resources_base_url rather than hard-coding a host", () => {
-    const out = imageSnippet("img/logo-pagotic.svg");
-    expect(out).toContain("{{ resources_base_url }}/img/logo-pagotic.svg");
-    expect(out).not.toContain("https://");
+describe("catalogueImageSnippet", () => {
+  const image = {
+    name: "logo-pagotic",
+    publicUrl: "https://cdn.example/obtener/a/b",
+    width: 200,
+  };
+
+  it("points at the image's public URL, which is what a sent email can load", () => {
+    const out = catalogueImageSnippet(image);
+    expect(out).toContain('src="https://cdn.example/obtener/a/b"');
+    expect(out).not.toContain("resources_base_url");
   });
 
-  it("carries the attributes a mail client needs", () => {
-    const out = imageSnippet("img/logo-pagotic.svg", "logo");
-    expect(out).toContain('alt="logo"');
-    // border:0 kills the blue link border Outlook draws around a linked image.
+  it("uses the name as alt, pins the natural width and keeps mail-safe styles", () => {
+    const out = catalogueImageSnippet(image);
+    expect(out).toContain('alt="logo-pagotic"');
+    // Outlook ignores CSS widths on <img>; the attribute is what it honours.
+    expect(out).toContain('width="200"');
     expect(out).toContain("border:0");
     expect(out).toContain("max-width:100%");
   });
-});
 
-describe("EMAIL_ASSETS", () => {
-  it("lists no duplicates", () => {
-    expect(new Set(ALL_ASSET_PATHS).size).toBe(ALL_ASSET_PATHS.length);
-  });
-
-  // The regex that harvested these caught two CSS background fragments
-  // ("img/billetes.png) right center no-repeat; …"). Anything with a paren or a
-  // semicolon in it is not a path and would render as a broken image.
-  it("holds paths, not the CSS they were extracted from", () => {
-    for (const path of ALL_ASSET_PATHS) {
-      expect(path, path).not.toMatch(/[)\s;]/);
-      expect(path, path).toMatch(/\.(png|svg|jpg|gif)$/);
-    }
+  it("escapes characters that would break out of an attribute", () => {
+    const out = catalogueImageSnippet({ ...image, name: 'a "b" <c> & d' });
+    expect(out).toContain('alt="a &quot;b&quot; &lt;c&gt; &amp; d"');
   });
 });

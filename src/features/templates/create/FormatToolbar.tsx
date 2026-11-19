@@ -5,27 +5,24 @@ import {
   BRAND_COLORS,
   alignWrap,
   colorWrap,
-  imageSnippet,
 } from "./blockSnippets";
-import { EMAIL_ASSETS } from "./emailAssets";
 
 interface FormatToolbarProps {
   disabled?: boolean;
   /** Wraps the current selection (or a placeholder) in open/close. */
   onWrap: (open: string, close: string, placeholder?: string) => void;
-  /** Splices a standalone snippet in at the caret. */
-  onInsert: (snippet: string) => void;
 }
 
 /**
- * Formatting for the HTML body: bold, colour, alignment, and images.
+ * Formatting for the HTML body: bold, colour and alignment. Images are inserted
+ * from the catalogue picker in InsertBlocks.
  *
  * Everything here writes INLINE style attributes, because that is the only kind
  * of styling that survives a mail client. There is no stylesheet to put a class
  * in, so a toolbar that emitted `<b class="titulo">` would be producing markup
  * that renders as nothing.
  */
-export function FormatToolbar({ disabled, onWrap, onInsert }: FormatToolbarProps) {
+export function FormatToolbar({ disabled, onWrap }: FormatToolbarProps) {
   return (
     <Group gap="xs" align="center" wrap="wrap">
       <Text size="xs" c="dimmed">
@@ -85,28 +82,6 @@ export function FormatToolbar({ disabled, onWrap, onInsert }: FormatToolbarProps
               <Text size="xs">{alignment.label}</Text>
             </Menu.Item>
           ))}
-        </Menu.Dropdown>
-      </Menu>
-
-      <Menu shadow="md" width={320} position="bottom-start">
-        <Menu.Target>
-          <Button size="compact-xs" variant="default" disabled={disabled}>
-            Imagen ▾
-          </Button>
-        </Menu.Target>
-        <Menu.Dropdown mah={420} style={{ overflowY: "auto" }}>
-          {EMAIL_ASSETS.map((group) => [
-            <Menu.Label key={`${group.label}-label`}>{group.label}</Menu.Label>,
-            ...group.paths.map((path) => (
-              <Menu.Item
-                key={path}
-                onClick={() => onInsert(imageSnippet(path))}
-                style={{ fontFamily: "monospace", fontSize: 11 }}
-              >
-                {path.split("/").pop()}
-              </Menu.Item>
-            )),
-          ])}
         </Menu.Dropdown>
       </Menu>
     </Group>

@@ -1,5 +1,6 @@
 import { Button, Group, Menu, Text, Tooltip } from "@mantine/core";
 import { BLOCK_SNIPPETS, variableSnippet } from "./blockSnippets";
+import { ImagePicker } from "./ImagePicker";
 
 interface InsertBlocksProps {
   /** Variables this action provides, for the Variable menu. Empty until the catalogue loads. */
@@ -65,6 +66,9 @@ export function InsertBlocks({ variables, disabled, onInsert }: InsertBlocksProp
           ))}
         </Menu.Dropdown>
       </Menu>
+
+      <ImagePicker disabled={disabled} onInsert={onInsert} />
     </Group>
   );
 }
+
