@@ -8,7 +8,6 @@ import {
   Image,
   Loader,
   Modal,
-  SegmentedControl,
   SimpleGrid,
   Stack,
   Text,
@@ -29,14 +28,7 @@ interface ImagePickerProps {
   disabled?: boolean;
   /** Called with the <img> snippet to splice in at the caret. */
   onInsert: (snippet: string) => void;
-  /**
-   * Called instead of onInsert when the author chooses to pick the place in the
-   * preview. Without it, the choice is not offered.
-   */
-  onPlace?: (snippet: string) => void;
 }
-
-type Target = "cursor" | "preview";
 
 /**
  * Picks an image from the API's catalogue (/imagenes) by its thumbnail and
@@ -45,14 +37,11 @@ type Target = "cursor" | "preview";
  * The catalogue is only fetched while the modal is open, so the editor never
  * waits on it and an unreachable catalogue only affects this dialog.
  */
-export function ImagePicker({ disabled, onInsert, onPlace }: ImagePickerProps) {
+export function ImagePicker({ disabled, onInsert }: ImagePickerProps) {
   const [opened, { open, close }] = useDisclosure(false);
-  const [target, setTarget] = useState<Target>("cursor");
 
   function pick(image: ImageItem) {
-    const snippet = catalogueImageSnippet(image);
-    if (target === "preview" && onPlace) onPlace(snippet);
-    else onInsert(snippet);
+    onInsert(catalogueImageSnippet(image));
     close();
   }
 
@@ -68,20 +57,6 @@ export function ImagePicker({ disabled, onInsert, onPlace }: ImagePickerProps) {
         Imagen
       </Button>
       <Modal opened={opened} onClose={close} title="Insertar imagen del catálogo" size="xl">
-        {onPlace ? (
-          <Group gap="sm" mb="md">
-            <Text size="sm">Insertar en:</Text>
-            <SegmentedControl
-              size="xs"
-              value={target}
-              onChange={(value) => setTarget(value as Target)}
-              data={[
-                { value: "cursor", label: "Cursor del HTML body" },
-                { value: "preview", label: "Lugar en la vista previa" },
-              ]}
-            />
-          </Group>
-        ) : null}
         <PickerBody onPick={pick} />
       </Modal>
     </>

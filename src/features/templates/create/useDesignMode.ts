@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState } from "react";
+import { useDebouncedValue } from "@mantine/hooks";
+import { useJinjaPreview } from "../../../queries/useJinjaPreview";
+import type { RenderRequest } from "../../../preview/protocol";
+import type { DesignHandlers } from "../designFrame";
+import type { PreviewDesign } from "./PreviewPanel";
+import {
+  annotateSourcePositions,
+  moveElement,
+  placeSnippet,
+  removeElement,
+  setImageWidth,
+} from "./placement.logic";
+
+interface UseDesignModeArgs {
+  html: string;
+  onHtmlChange: (html: string) => void;
+  /** What to render with, minus the html; null while a preview is not possible. */
+  request: Omit<RenderRequest, "html"> | null;
+}
+
+/**
+ * Design mode for the preview: while on, a position-annotated copy of the
+ * source is rendered with its own render (the plain preview is untouched) and
+ * every gesture in it is turned into a rewrite of the real source.
+ *
+ * The annotated copy is never written anywhere; only the rewritten source is.
+ */
+export function useDesignMode({ html, onHtmlChange, request }: UseDesignModeArgs) {
+  const [active, setActive] = useState(false);
+  const mutation = useJinjaPreview();
+  // Typing re-renders a beat later; a gesture's rewrite should not wait long.
+  const [debouncedHtml] = useDebouncedValue(html, 200);
+  // The source the on-screen render was made from. Offsets only mean something
+  // against that exact text, so a gesture on an older render is dropped; the
+  // re-render already under way replaces it.
+  const renderedFor = useRef<string | null>(null);
+
+  const action = request?.action;
+  const actionType = request?.actionType;
+  const subject = request?.subject;
+  const variant = request?.variant;
+
+  useEffect(() => {
+    if (!active || !action || !actionType || !variant) return;
+    renderedFor.current = debouncedHtml;
+    mutation.mutate({
+      action,
+      actionType,
+      subject,
+      variant,
+      html: annotateSourcePositions(debouncedHtml),
+    });
+    // mutation is stable enough; including it re-fires on its own transitions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, debouncedHtml, action, actionType, subject, variant]);
+
+  function exit() {
+    setActive(false);
+    renderedFor.current = null;
+    mutation.reset();
+  }
+
+  function rewrite(change: (src: string) => string) {
+    if (renderedFor.current !== html || mutation.isPending) return;
+    const next = change(html);
+    if (next !== html) onHtmlChange(next);
+  }
+
+  const handlers: DesignHandlers = {
+    onDrop: (payload, target, side) =>
+      rewrite((src) =>
+        payload.kind === "new"
+          ? placeSnippet(src, payload.snippet, target, side)
+          : moveElement(src, payload.from, target, side),
+      ),
+    onResize: (pos, width) => rewrite((src) => setImageWidth(src, pos, width)),
+    onDelete: (pos) => rewrite((src) => removeElement(src, pos)),
+  };
+
+  const design: PreviewDesign | null = active
+    ? {
+        result: mutation.data ?? null,
+        isRendering: mutation.isPending,
+        handlers,
+        onExit: exit,
+      }
+    : null;
+
+  return { active, enter: () => setActive(true), design };
+}

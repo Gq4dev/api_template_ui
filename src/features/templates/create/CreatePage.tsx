@@ -18,7 +18,7 @@ import type { PreviewVariant } from "../../../preview/protocol";
 import { PageHeader } from "../../../app/PageHeader";
 import { CreateForm } from "./CreateForm";
 import { SourceVersionNotice } from "./SourceVersionNotice";
-import { useImagePlacement } from "./useImagePlacement";
+import { useDesignMode } from "./useDesignMode";
 import {
   EMPTY_CREATE_FORM_VALUES,
   buildCreatePayload,
@@ -229,7 +229,7 @@ export function CreatePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, catalogueReady, debouncedHtml, debouncedSubject, action, actionType, previewVariant]);
 
-  const imagePlacement = useImagePlacement({
+  const designMode = useDesignMode({
     html: values.html,
     onHtmlChange: (html) => handleFieldChange("html", html),
     request: canRender
@@ -466,8 +466,8 @@ export function CreatePage() {
           onRenderPreview={handleRenderPreview}
           live={live}
           onLiveChange={setLive}
-          onPlaceImage={imagePlacement.start}
-          placement={imagePlacement.placement}
+          design={designMode.design}
+          onEnterDesign={designMode.enter}
           onFieldChange={handleFieldChange}
           onAuthorEmailChange={handleAuthorEmailChange}
           onSubmit={handleSubmit}

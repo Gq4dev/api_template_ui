@@ -47,7 +47,7 @@ const ICON = image({
   height: 32,
 });
 
-async function renderPicker(onInsert = vi.fn(), onPlace?: (snippet: string) => void) {
+async function renderPicker(onInsert = vi.fn()) {
   const { imagesApi } = await import("../../../api/imagesClient");
   vi.mocked(imagesApi.list).mockResolvedValue({
     content: [LOGO, ICON],
@@ -58,7 +58,7 @@ async function renderPicker(onInsert = vi.fn(), onPlace?: (snippet: string) => v
   });
   render(
     <AppProviders>
-      <ImagePicker onInsert={onInsert} onPlace={onPlace} />
+      <ImagePicker onInsert={onInsert} />
     </AppProviders>,
   );
   return { onInsert, list: vi.mocked(imagesApi.list) };
@@ -96,26 +96,5 @@ describe("ImagePicker", () => {
     await waitFor(() =>
       expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ name: "logo" })),
     );
-  });
-
-  it("hands the snippet to placement instead when the preview is chosen", async () => {
-    const onPlace = vi.fn();
-    const { onInsert } = await renderPicker(vi.fn(), onPlace);
-
-    await userEvent.click(screen.getByRole("button", { name: "Imagen" }));
-    await userEvent.click(await screen.findByText("Lugar en la vista previa"));
-    await userEvent.click(await screen.findByRole("button", { name: /logo-pagotic/ }));
-
-    expect(onPlace).toHaveBeenCalledExactlyOnceWith(catalogueImageSnippet(LOGO));
-    expect(onInsert).not.toHaveBeenCalled();
-  });
-
-  it("offers no placement choice when nothing can place", async () => {
-    await renderPicker();
-
-    await userEvent.click(screen.getByRole("button", { name: "Imagen" }));
-    await screen.findByRole("button", { name: /logo-pagotic/ });
-
-    expect(screen.queryByText("Lugar en la vista previa")).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 import {
   Alert,
+  Box,
   Button,
   Center,
   Group,
@@ -10,15 +11,17 @@ import {
   Text,
 } from "@mantine/core";
 import type { PreviewVariant, RenderResult } from "../../../preview/protocol";
-import { RenderedEmail, type PickSide } from "../RenderedEmail";
+import { RenderedEmail } from "../RenderedEmail";
+import type { DesignHandlers } from "../designFrame";
+import { DesignCatalogue } from "./DesignCatalogue";
 
-/** Placing an image by clicking in the preview; see placement.logic.ts. */
-export interface PreviewPlacement {
+/** Design mode for the preview; see useDesignMode and designFrame. */
+export interface PreviewDesign {
   /** The render of the position-annotated copy of the source. */
   result: RenderResult | null;
   isRendering: boolean;
-  onPick: (pos: number, side: PickSide) => void;
-  onCancel: () => void;
+  handlers: DesignHandlers;
+  onExit: () => void;
 }
 
 interface PreviewPanelProps {
@@ -33,8 +36,10 @@ interface PreviewPanelProps {
   /** Re-render on its own shortly after typing stops. */
   live?: boolean;
   onLiveChange?: (live: boolean) => void;
-  /** When set, the preview is in placement mode instead of plain viewing. */
-  placement?: PreviewPlacement | null;
+  /** When set, the preview is in design mode instead of plain viewing. */
+  design?: PreviewDesign | null;
+  /** Turns design mode on. Without it, the switch is not offered. */
+  onEnterDesign?: () => void;
 }
 
 const FAILURE_TITLES: Record<string, string> = {
@@ -55,7 +60,8 @@ export function PreviewPanel({
   onRender,
   live,
   onLiveChange,
-  placement,
+  design,
+  onEnterDesign,
 }: PreviewPanelProps) {
   const failure = result && !result.ok ? result : null;
   const success = result && result.ok ? result : null;
@@ -91,6 +97,17 @@ export function PreviewPanel({
               checked={live ?? false}
               onChange={(event) => onLiveChange(event.currentTarget.checked)}
               label="En vivo"
+            />
+          ) : null}
+          {onEnterDesign ? (
+            <Switch
+              size="xs"
+              checked={!!design}
+              disabled={!canRender && !design}
+              onChange={(event) =>
+                event.currentTarget.checked ? onEnterDesign() : design?.onExit()
+              }
+              label="Modo diseño"
             />
           ) : null}
           {/*
@@ -184,8 +201,8 @@ export function PreviewPanel({
         </Alert>
       ) : null}
 
-      {placement ? (
-        <PlacementView placement={placement} />
+      {design ? (
+        <DesignView design={design} />
       ) : success ? (
         <RenderedEmail subject={success.subject} html={success.html} />
       ) : null}
@@ -193,32 +210,33 @@ export function PreviewPanel({
   );
 }
 
-function PlacementView({ placement }: { placement: PreviewPlacement }) {
-  const rendered = placement.result && placement.result.ok ? placement.result : null;
+function DesignView({ design }: { design: PreviewDesign }) {
+  const rendered = design.result && design.result.ok ? design.result : null;
   return (
     <Stack gap="xs">
-      <Alert color="blue" title="Elegí dónde va la imagen">
-        <Text size="sm">
-          Hacé click en un elemento de tu contenido: en su mitad de arriba la imagen
-          va antes, en la de abajo va después. El header y el footer de la
-          plataforma no se pueden elegir.
-        </Text>
-        <Button size="compact-xs" variant="default" mt="xs" onClick={placement.onCancel}>
-          Cancelar
-        </Button>
-      </Alert>
-      {placement.isRendering && !rendered ? (
-        <Center py="xl">
-          <Loader size="sm" />
-        </Center>
-      ) : rendered ? (
-        <RenderedEmail subject={rendered.subject} html={rendered.html} onPick={placement.onPick} />
-      ) : (
-        <Text size="sm" c="dimmed">
-          No se pudo renderizar la vista para elegir el lugar. Corregí el HTML body
-          o insertá la imagen en el cursor.
-        </Text>
-      )}
+      <Text size="xs" c="dimmed">
+        Arrastrá una imagen del catálogo al mail: la línea azul marca dónde cae.
+        Click en una imagen para seleccionarla; arrastrala para moverla, usá la
+        esquina para cambiar su tamaño y Supr o la cruz para quitarla. El header y
+        el footer de la plataforma no se editan acá.
+      </Text>
+      <Group gap="sm" align="flex-start" wrap="nowrap">
+        <DesignCatalogue />
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          {design.isRendering && !rendered ? (
+            <Center py="xl">
+              <Loader size="sm" />
+            </Center>
+          ) : rendered ? (
+            <RenderedEmail subject={rendered.subject} html={rendered.html} design={design.handlers} />
+          ) : (
+            <Text size="sm" c="dimmed">
+              No se pudo renderizar la vista de diseño. Corregí el HTML body o
+              insertá la imagen en el cursor.
+            </Text>
+          )}
+        </Box>
+      </Group>
     </Stack>
   );
 }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { POS_ATTR, annotateSourcePositions, placeSnippet } from "./placement.logic";
+import {
+  POS_ATTR,
+  annotateSourcePositions,
+  moveElement,
+  placeSnippet,
+  removeElement,
+  setImageWidth,
+} from "./placement.logic";
 
 describe("annotateSourcePositions", () => {
   it("marks every start tag with the offset of its '<' in the original source", () => {
@@ -72,5 +79,77 @@ describe("placeSnippet", () => {
 
   it("ignores a position that is not a tag start", () => {
     expect(placeSnippet("abc", SNIPPET, 1, "before")).toBe("abc");
+  });
+});
+
+describe("removeElement", () => {
+  it("removes the element and the line break placement added after it", () => {
+    const src = '<p>a</p>\n<img src="x" />\n<p>b</p>';
+    expect(removeElement(src, src.indexOf("<img"))).toBe("<p>a</p>\n<p>b</p>");
+  });
+
+  it("removes a whole element with its children", () => {
+    const src = "<div><div>x</div></div><p>b</p>";
+    expect(removeElement(src, 0)).toBe("<p>b</p>");
+  });
+
+  it("leaves the source alone for a position that is not a tag start", () => {
+    expect(removeElement("<p>a</p>", 2)).toBe("<p>a</p>");
+  });
+});
+
+describe("moveElement", () => {
+  const src = '<p>a</p>\n<img src="x" />\n<p>b</p>';
+  const img = src.indexOf("<img");
+
+  it("moves an element after a later one", () => {
+    expect(moveElement(src, img, src.indexOf("<p>b"), "after")).toBe(
+      '<p>a</p>\n<p>b</p>\n<img src="x" />',
+    );
+  });
+
+  it("moves an element before an earlier one", () => {
+    expect(moveElement(src, img, 0, "before")).toBe('<img src="x" />\n<p>a</p>\n<p>b</p>');
+  });
+
+  it("does nothing when dropped on itself", () => {
+    expect(moveElement(src, img, img, "after")).toBe(src);
+  });
+
+  it("does nothing when dropped inside itself", () => {
+    const nested = "<div><p>x</p></div><p>b</p>";
+    expect(moveElement(nested, 0, nested.indexOf("<p>x"), "before")).toBe(nested);
+  });
+});
+
+describe("setImageWidth", () => {
+  it("replaces an existing width attribute", () => {
+    expect(setImageWidth('<img src="x" width="200" />', 0, 120)).toBe(
+      '<img src="x" width="120" />',
+    );
+  });
+
+  it("adds a width attribute when there is none", () => {
+    expect(setImageWidth('<img src="x" />', 0, 64)).toBe('<img width="64" src="x" />');
+  });
+
+  it("drops a fixed height so the image keeps its proportions", () => {
+    expect(setImageWidth('<img src="x" width="200" height="60">', 0, 100)).toBe(
+      '<img src="x" width="100">',
+    );
+  });
+
+  it("rewrites an inline CSS width but not max-width", () => {
+    const out = setImageWidth(
+      '<img src="x" style="display:block;width:200px;max-width:100%;" />',
+      0,
+      90,
+    );
+    expect(out).toContain("width:90px;max-width:100%");
+    expect(out).toContain('width="90"');
+  });
+
+  it("only touches images", () => {
+    expect(setImageWidth('<p width="1">a</p>', 0, 50)).toBe('<p width="1">a</p>');
   });
 });

@@ -137,3 +137,74 @@ export function placeSnippet(
   }
   return `${src.slice(0, pos)}${snippet}\n${src.slice(pos)}`;
 }
+
+/**
+ * Removes the element whose start tag is at `pos`, with the line break that
+ * placement puts after it. Unchanged when `pos` is not a closable tag start.
+ */
+export function removeElement(src: string, pos: number): string {
+  const end = elementEnd(src, pos);
+  if (end === -1) return src;
+  const stop = src[end] === "\n" ? end + 1 : end;
+  return src.slice(0, pos) + src.slice(stop);
+}
+
+/**
+ * Moves the element at `from` before/after the element at `to`. Dropping an
+ * element on itself or inside itself changes nothing.
+ */
+export function moveElement(
+  src: string,
+  from: number,
+  to: number,
+  side: "before" | "after",
+): string {
+  const fromEnd = elementEnd(src, from);
+  if (fromEnd === -1 || (to >= from && to < fromEnd)) return src;
+  const element = src.slice(from, fromEnd);
+  const without = removeElement(src, from);
+  const removed = src.length - without.length;
+  return placeSnippet(without, element, to > from ? to - removed : to, side);
+}
+
+const WIDTH_ATTR = /\swidth\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i;
+const HEIGHT_ATTR = /\sheight\s*=\s*("[^"]*"|'[^']*'|[^\s/>]+)/i;
+const STYLE_ATTR = /(\sstyle\s*=\s*)("([^"]*)"|'([^']*)')/i;
+
+/** Sets an inline `width` declaration, leaving max-width and the rest alone. */
+function withCssWidth(style: string, width: number): string {
+  let found = false;
+  const parts = style.split(";").map((decl) => {
+    if (/^\s*width\s*:/i.test(decl)) {
+      found = true;
+      return `width:${width}px`;
+    }
+    return decl;
+  });
+  return found ? parts.join(";") : style;
+}
+
+/**
+ * Sets the width of the <img> whose start tag is at `pos`: the `width`
+ * attribute (what Outlook honours) and an inline CSS width if there is one.
+ * A fixed `height` is dropped so the image keeps its proportions. Anything
+ * that is not an <img> is left unchanged.
+ */
+export function setImageWidth(src: string, pos: number, width: number): string {
+  const match = TAG_START.exec(src.slice(pos, pos + 64));
+  if (!match || match[1].toLowerCase() !== "img") return src;
+  const openEnd = tagClose(src, pos);
+  if (openEnd === -1) return src;
+  const value = Math.max(1, Math.round(width));
+
+  let tag = src.slice(pos, openEnd);
+  tag = tag.replace(HEIGHT_ATTR, "");
+  tag = WIDTH_ATTR.test(tag)
+    ? tag.replace(WIDTH_ATTR, ` width="${value}"`)
+    : `${match[0]} width="${value}"${tag.slice(match[0].length)}`;
+  tag = tag.replace(STYLE_ATTR, (_all, prefix: string, quoted: string, dq?: string, sq?: string) => {
+    const quote = quoted[0];
+    return `${prefix}${quote}${withCssWidth(dq ?? sq ?? "", value)}${quote}`;
+  });
+  return src.slice(0, pos) + tag + src.slice(openEnd);
+}
