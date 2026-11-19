@@ -117,7 +117,7 @@ export interface PageResponse<T> {
   totalPages: number;
 }
 
-// Query params accepted by GET /api/v1/templates. All optional; only the set
+// Query params accepted by GET /api/v1/plantillas. All optional; only the set
 // fields are serialized into the query string.
 export interface ListTemplatesParams {
   action?: string;
@@ -230,4 +230,41 @@ export interface ApiErrorBody {
   extendedCode: number | null;
   /** The server's message, translated by Accept-Language. */
   message: string | null;
+}
+
+// ---- Images (read only) ----
+
+// An archived image drops out of the list but is still served, so templates that
+// already embed it keep rendering.
+export type ImageStatus = "ACTIVE" | "ARCHIVED";
+
+export interface ImageItem {
+  id: string;
+  name: string;
+  tags: string[];
+  // Exact and case-sensitive on the server: `BBVA` and `bbva` are two clients.
+  collector: string | null;
+  path: string;
+  // What template HTML embeds. The internal stable path is imagesApi.contentUrl.
+  publicUrl: string;
+  contentType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  hash: string;
+  status: ImageStatus;
+  createdBy: string | null;
+  createdAt: string | null;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+// Query params accepted by GET /api/v1/imagenes. All optional; blank values are
+// omitted. `tags` is AND: an image must carry every tag given.
+export interface ListImagesParams {
+  name?: string;
+  collector?: string;
+  tags?: string[];
+  page?: number;
+  size?: number;
 }

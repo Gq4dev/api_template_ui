@@ -4,13 +4,7 @@
 // Every method takes and returns the camelCase types of ./types; the
 // snake_case wire shapes and the translation both ways live in ./wire, so this
 // file only decides URLs, methods and headers.
-//
-// Deviation from the doc's verbatim snippet: `ApiError`'s constructor cannot use
-// TypeScript parameter-property shorthand (`constructor(readonly status: number, ...)`)
-// because this project's tsconfig sets `erasableSyntaxOnly: true` (parameter
-// properties emit runtime assignment code, so they are not "erasable" syntax).
-// Behavior is identical — `status` and `body` are still readonly public fields.
-import { API_BASE_URL } from "./config";
+import { apiRequest } from "./http";
 import type {
   CreateTemplateRequest,
   UploadUrlRequest,
@@ -18,10 +12,8 @@ import type {
   UpdateDraftRequest,
   PublishRequest,
   ListTemplatesParams,
-  ApiErrorBody,
 } from "./types";
 import {
-  fromWireError,
   fromWireContent,
   fromWireCreateResult,
   fromWirePage,
@@ -44,38 +36,14 @@ import {
   type WireVersionStatusResult,
 } from "./wire";
 
-export class ApiError extends Error {
-  readonly status: number;
-  readonly body: ApiErrorBody;
+export { ApiError } from "./http";
 
-  constructor(status: number, body: ApiErrorBody) {
-    super(body.message ?? `HTTP ${status}`);
-    this.name = "ApiError";
-    this.status = status;
-    this.body = body;
-  }
-}
+// Every template route lives under this collection. The API root comes from
+// VITE_API_BASE_URL; the collection is part of the contract, not configuration.
+const COLLECTION = "/plantillas";
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    // The deployed API sits behind an edge credential. fetch defaults to
-    // "same-origin", which drops credentials on exactly the cross-origin calls
-    // that need them — the request then arrives anonymous and comes back 401
-    // no matter how the CORS policy is written.
-    //
-    // Note the browser will NOT prompt for basic auth on a cross-origin fetch:
-    // it only reuses credentials already cached for that origin. Until the
-    // Keycloak flow lands, authenticate once by opening the API URL in a tab.
-    // Against a local API with no edge auth this changes nothing.
-    credentials: "include",
-    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
-  });
-
-  if (res.status === 204) return undefined as T;
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, fromWireError(body));
-  return body as T;
+function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return apiRequest<T>(`${COLLECTION}${path}`, init);
 }
 
 // Path segments are user-chosen strings (a collector suffix included), so they
@@ -88,8 +56,7 @@ export const templatesApi = {
     payload: CreateTemplateRequest,
     opts?: { author?: string; idempotencyKey?: string },
   ) {
-    // Empty path is intentional: API_BASE_URL already targets the collection
-    // endpoint (/api/v1/templates), so POST goes straight to it.
+    // Empty path is intentional: POST goes straight to the collection.
     return request<WireCreateTemplateResult>("", {
       method: "POST",
       headers: {
@@ -177,7 +144,7 @@ export const templatesApi = {
 
   resolve(templateKey: string, at?: string) {
     const q = at ? `?at=${encodeURIComponent(at)}` : "";
-    return request<WireResolveResult>(`/${seg(templateKey)}/resolve${q}`).then(fromWireResolve);
+    return request<WireResolveResult>(`/${seg(templateKey)}/resolver${q}`).then(fromWireResolve);
   },
 
   // ONE specific version, with its HTML, addressed rather than resolved.
@@ -185,7 +152,7 @@ export const templatesApi = {
   // and therefore unreachable by any resolve call.
   getVersion(templateKey: string, version: number) {
     return request<WireTemplateContentResult>(
-      `/${seg(templateKey)}/versions/${version}`,
+      `/${seg(templateKey)}/versiones/${version}`,
     ).then(fromWireContent);
   },
 
@@ -212,7 +179,7 @@ export const templatesApi = {
     const search = new URLSearchParams({ action, action_type: actionType });
     if (opts?.collector) search.set("collector", opts.collector);
     if (opts?.at) search.set("at", opts.at);
-    return request<WireTemplateContentResult>(`/resolve?${search.toString()}`).then(
+    return request<WireTemplateContentResult>(`/resolver?${search.toString()}`).then(
       fromWireContent,
     );
   },

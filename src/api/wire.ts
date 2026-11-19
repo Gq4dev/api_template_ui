@@ -16,6 +16,9 @@
 // Source of truth: the service's /v3/api-docs.
 import type {
   ApiErrorBody,
+  ImageItem,
+  ImageStatus,
+  ListImagesParams,
   ApiErrorCode,
   CommitRequest,
   CreateTemplateRequest,
@@ -382,4 +385,62 @@ export function fromWireError(raw: unknown): ApiErrorBody {
   // Not ours: Spring's default body has no `message` worth showing (it says
   // "Bad Request"), and its `error` must not be read as one of our codes.
   return { code: null, extendedCode: null, message: null };
+}
+
+// ---- Images (read only) ----
+
+export interface WireImageResult {
+  id: string;
+  name: string;
+  tags: string[] | null;
+  collector: string | null;
+  path: string;
+  public_url: string;
+  content_type: string;
+  size_bytes: number;
+  width: number;
+  height: number;
+  hash: string;
+  status: ImageStatus;
+  created_by: string | null;
+  created_at: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export function fromWireImage(wire: WireImageResult): ImageItem {
+  return {
+    id: wire.id,
+    name: wire.name,
+    tags: wire.tags ?? [],
+    collector: wire.collector ?? null,
+    path: wire.path,
+    publicUrl: wire.public_url,
+    contentType: wire.content_type,
+    sizeBytes: wire.size_bytes,
+    width: wire.width,
+    height: wire.height,
+    hash: wire.hash,
+    status: wire.status,
+    createdBy: wire.created_by ?? null,
+    createdAt: wire.created_at ?? null,
+    updatedBy: wire.updated_by ?? null,
+    updatedAt: wire.updated_at ?? null,
+  };
+}
+
+// `tags` is repeated once per value (`tags=a&tags=b`), which is how Spring binds
+// a List<String> request param. Blank values are omitted: an empty `name=` would
+// ask for a different thing than no name filter.
+export function toWireImageListQuery(params: ListImagesParams): string {
+  const search = new URLSearchParams();
+  if (params.name) search.set("name", params.name);
+  if (params.collector) search.set("collector", params.collector);
+  for (const tag of params.tags ?? []) {
+    if (tag) search.append("tags", tag);
+  }
+  if (params.page !== undefined) search.set("page", String(params.page));
+  if (params.size !== undefined) search.set("size", String(params.size));
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
 }

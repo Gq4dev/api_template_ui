@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => {
    *
    *   API_PROXY_TARGET=https://<api-host>   (or http://localhost:8080)
    *   API_PROXY_AUTH=user:password          (remote only)
-   *   VITE_API_BASE_URL=/api/v1/templates
+   *   VITE_API_BASE_URL=/api/v1             (the API root)
    *
    * VITE_API_BASE_URL must be RELATIVE. Left absolute, the browser goes
    * cross-origin again and the proxy is bypassed entirely.
@@ -113,7 +113,7 @@ export default defineConfig(({ mode }) => {
       // "test" mode and does not load .env.development, so provide a harmless
       // base URL here.
       env: {
-        VITE_API_BASE_URL: 'http://localhost/api/v1/templates',
+        VITE_API_BASE_URL: 'http://localhost/api/v1',
       },
     },
   }

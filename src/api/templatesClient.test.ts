@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { templatesApi } from "./templatesClient";
 
 // The base URL vite.config.ts provides to every test run.
-const BASE = "http://localhost/api/v1/templates";
+const BASE = "http://localhost/api/v1/plantillas";
 
 /** Stubs fetch with one JSON answer and returns the mock to inspect the request. */
 function answer(body: unknown, status = 200) {
@@ -67,6 +67,7 @@ describe("templatesApi — snake_case at the boundary", () => {
     });
 
     const url = new URL(sent(fetchMock).url);
+    expect(url.pathname).toBe("/api/v1/plantillas");
     expect(Object.fromEntries(url.searchParams)).toEqual({
       action_type: "approved",
       template_key: "payment",
@@ -304,7 +305,7 @@ describe("templatesApi — snake_case at the boundary", () => {
     });
 
     const url = new URL(sent(fetchMock).url);
-    expect(url.pathname).toBe("/api/v1/templates/resolve");
+    expect(url.pathname).toBe("/api/v1/plantillas/resolver");
     expect(Object.fromEntries(url.searchParams)).toEqual({
       action: "payment",
       action_type: "approved",
@@ -343,7 +344,7 @@ describe("templatesApi — snake_case at the boundary", () => {
   });
 
   it("maps the addressed resolve, which has an s3 key and no action", async () => {
-    answer({
+    const fetchMock = answer({
       template_key: "payment_approved",
       version: 1,
       status: "ACTIVE",
@@ -366,5 +367,26 @@ describe("templatesApi — snake_case at the boundary", () => {
       effectiveFrom: "2026-01-01T00:00:00Z",
       effectiveTo: null,
     });
+    expect(sent(fetchMock).url).toBe(`${BASE}/payment_approved/resolver`);
+  });
+
+  it("reads one version by address under /versiones", async () => {
+    const fetchMock = answer({
+      template_key: "payment_approved",
+      version: 3,
+      status: "DRAFT",
+      action: "payment",
+      action_type: "approved",
+      subject: null,
+      variables: [],
+      html: "<p>x</p>",
+      effective_from: null,
+      effective_to: null,
+    });
+
+    const content = await templatesApi.getVersion("payment_approved", 3);
+
+    expect(sent(fetchMock).url).toBe(`${BASE}/payment_approved/versiones/3`);
+    expect(content.html).toBe("<p>x</p>");
   });
 });

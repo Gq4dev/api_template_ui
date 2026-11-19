@@ -32,7 +32,7 @@ export const EMPTY_LIST_FILTER_STATE: ListFilterState = {
 };
 
 /**
- * Builds the `GET /api/v1/templates` query params from the filter state.
+ * Builds the `GET /api/v1/plantillas` query params from the filter state.
  * Empty/whitespace-only text filters are dropped so they never hit the wire;
  * page/size are coerced to numbers. There is no sort to send: the server
  * lists in one fixed order (templateKey ascending, version descending).

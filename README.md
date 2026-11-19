@@ -103,13 +103,14 @@ carrying an older copy.
 ## Pointing at a different backend
 
 `VITE_API_BASE_URL` in `.env.local` (or `.env.development`, which wins over it in dev)
-selects the API. The recommended shape goes through the dev proxy:
+selects the API. It is the API **root**: the UI appends `/plantillas` for templates and
+`/imagenes` for images itself. The recommended shape goes through the dev proxy:
 
 | Target | `VITE_API_BASE_URL` | Also set |
 | --- | --- | --- |
-| Local backend | `/api/v1/templates` (relative!) | `API_PROXY_TARGET=http://localhost:8080` |
-| Remote backend | `/api/v1/templates` (relative!) | `API_PROXY_TARGET`, `API_PROXY_AUTH` |
-| Direct, no proxy | `http://localhost:8080/api/v1/templates` | origin in the API's `CORS_ALLOWED_ORIGINS` |
+| Local backend | `/api/v1` (relative!) | `API_PROXY_TARGET=http://localhost:8080` |
+| Remote backend | `/api/v1` (relative!) | `API_PROXY_TARGET`, `API_PROXY_AUTH` |
+| Direct, no proxy | `http://localhost:8080/api/v1` | origin in the API's `CORS_ALLOWED_ORIGINS` |
 
 A hosted API cannot be reached straight from a browser: CORS is enforced against
 the server's response headers, and the ingress in front of it answers the preflight with a

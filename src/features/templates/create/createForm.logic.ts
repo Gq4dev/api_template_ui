@@ -250,7 +250,7 @@ export function validateCreateForm(
 }
 
 /**
- * Builds the `POST /api/v1/templates` body. Optional empty fields are
+ * Builds the `POST /api/v1/plantillas` body. Optional empty fields are
  * omitted entirely so the backend applies its own defaults/derivation
  * (`templateKey` from action+actionType, `variables` auto-derived from
  * `html`) — the spec requires `variables` to be left off the request and
