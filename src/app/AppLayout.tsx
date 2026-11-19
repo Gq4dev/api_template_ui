@@ -16,6 +16,7 @@ import {
 import { useDisclosure } from "@mantine/hooks";
 import {
   IconLayoutList,
+  IconPhoto,
   IconMail,
   IconMoon,
   IconPlus,
@@ -41,6 +42,7 @@ const PRIMARY_NAV: NavItem[] = [
     alsoActiveOn: ["/templates/:templateKey/versions/:version/edit"],
   },
   { to: "/create", label: "Crear", icon: IconPlus },
+  { to: "/images", label: "Imágenes", icon: IconPhoto },
 ];
 
 const SECONDARY_NAV: NavItem[] = [

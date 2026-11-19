@@ -1,6 +1,6 @@
 // Centralized TanStack Query key factory. Keeps cache keys consistent across hooks
 // and avoids hand-typed key arrays scattered through features/.
-import type { ListTemplatesParams } from "../api/types";
+import type { ListImagesParams, ListTemplatesParams } from "../api/types";
 import type { PreviewVariant } from "../preview/protocol";
 
 export const templateKeys = {
@@ -22,4 +22,10 @@ export const templateKeys = {
     [...templateKeys.all, "catalogue", action, actionType, variant ?? "single"] as const,
   // Not under `all`: the engine is a property of the build, not of any template.
   engine: () => ["previewEngine"] as const,
+};
+
+// Images are a separate catalogue: no template write touches them.
+export const imageKeys = {
+  all: ["images"] as const,
+  list: (params: ListImagesParams) => [...imageKeys.all, "list", params] as const,
 };
