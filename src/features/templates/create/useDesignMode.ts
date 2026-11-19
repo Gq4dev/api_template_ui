@@ -6,7 +6,9 @@ import type { DesignHandlers } from "../designFrame";
 import type { PreviewDesign } from "./PreviewPanel";
 import {
   annotateSourcePositions,
+  moveBeside,
   moveElement,
+  placeBeside,
   placeSnippet,
   removeElement,
   replaceElementText,
@@ -73,12 +75,22 @@ export function useDesignMode({ html, onHtmlChange, request }: UseDesignModeArgs
   }
 
   const handlers: DesignHandlers = {
-    onDrop: (payload, target, side) =>
-      rewrite((src) =>
-        payload.kind === "new"
-          ? placeSnippet(src, payload.snippet, target, side)
-          : moveElement(src, payload.from, target, side),
-      ),
+    onDrop: (payload, target) =>
+      rewrite((src) => {
+        const { pos, side, cell } = target;
+        if (side === "left" || side === "right") {
+          if (payload.kind === "move") {
+            return moveBeside(src, payload.from, payload.fromCell, pos, side, cell);
+          }
+          // Only images sit side by side; a layout block goes below instead.
+          return /^<img\s/.test(payload.snippet.trim())
+            ? placeBeside(src, payload.snippet, pos, side, cell)
+            : placeSnippet(src, payload.snippet, pos, "after");
+        }
+        return payload.kind === "new"
+          ? placeSnippet(src, payload.snippet, pos, side)
+          : moveElement(src, payload.from, pos, side, payload.fromCell);
+      }),
     onResize: (pos, width) => rewrite((src) => setImageWidth(src, pos, width)),
     onAlign: (pos, align) => rewrite((src) => setImageAlign(src, pos, align)),
     onDelete: (pos) => rewrite((src) => removeElement(src, pos)),

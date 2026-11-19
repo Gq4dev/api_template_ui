@@ -150,7 +150,8 @@ export function removeElement(src: string, pos: number): string {
 }
 
 /**
- * Moves the element at `from` before/after the element at `to`. Dropping an
+ * Moves the element at `from` before/after the element at `to`. When it sat
+ * alone in a row cell (`fromCell`), the cell is removed with it. Dropping an
  * element on itself or inside itself changes nothing.
  */
 export function moveElement(
@@ -158,13 +159,17 @@ export function moveElement(
   from: number,
   to: number,
   side: "before" | "after",
+  fromCell?: number,
 ): string {
   const fromEnd = elementEnd(src, from);
-  if (fromEnd === -1 || (to >= from && to < fromEnd)) return src;
+  if (fromEnd === -1) return src;
+  const removeAt = fromCell ?? from;
+  const removeEnd = elementEnd(src, removeAt);
+  if (removeEnd === -1 || (to >= removeAt && to < removeEnd)) return src;
   const element = src.slice(from, fromEnd);
-  const without = removeElement(src, from);
+  const without = removeElement(src, removeAt);
   const removed = src.length - without.length;
-  return placeSnippet(without, element, to > from ? to - removed : to, side);
+  return placeSnippet(without, element, to > removeAt ? to - removed : to, side);
 }
 
 const WIDTH_ATTR = /\swidth\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i;
@@ -289,4 +294,90 @@ export function replaceElementText(src: string, pos: number, text: string): stri
   const inner = src.slice(range[0], range[1]);
   if (NOT_PLAIN.test(inner) || decodeEntities(inner) === text) return src;
   return src.slice(0, range[0]) + escapeText(text) + src.slice(range[1]);
+}
+
+export type BesideSide = "left" | "right";
+
+/**
+ * A one-row layout table: the only side-by-side layout every mail client
+ * agrees on (float and flex are ignored or mangled by several of them).
+ */
+function rowTable(cells: string[]): string {
+  const tds = cells
+    .map((cell) => `    <td style="padding:0 8px;vertical-align:middle;">${cell}</td>`)
+    .join("\n");
+  return (
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">\n' +
+    `  <tr>\n${tds}\n  </tr>\n</table>`
+  );
+}
+
+/**
+ * Puts `snippet` to the left or right of the element at `targetPos`.
+ *
+ * With `cellPos` — the <td> that holds the target alone, inside a row built
+ * here before — the snippet gets its own cell next to that one, so rows grow.
+ * Without it, the target and the snippet are wrapped in a new row.
+ */
+export function placeBeside(
+  src: string,
+  snippet: string,
+  targetPos: number,
+  side: BesideSide,
+  cellPos?: number,
+): string {
+  if (!TAG_START.test(src.slice(targetPos, targetPos + 64))) return src;
+
+  if (cellPos !== undefined) {
+    const openEnd = tagClose(src, cellPos);
+    const cellEnd = elementEnd(src, cellPos);
+    if (openEnd !== -1 && cellEnd !== -1) {
+      // The new cell copies the neighbour's own <td> so spacing stays even.
+      const cell = `${src.slice(cellPos, openEnd)}${snippet}</td>`;
+      return side === "left"
+        ? `${src.slice(0, cellPos)}${cell}\n    ${src.slice(cellPos)}`
+        : `${src.slice(0, cellEnd)}\n    ${cell}${src.slice(cellEnd)}`;
+    }
+  }
+
+  const end = elementEnd(src, targetPos);
+  if (end === -1) return src;
+  const target = src.slice(targetPos, end);
+  const cells = side === "right" ? [target, snippet] : [snippet, target];
+  return src.slice(0, targetPos) + rowTable(cells) + src.slice(end);
+}
+
+/**
+ * Moves the element at `from` beside the element at `targetPos`. When the
+ * moved element sat alone in a row cell (`fromCell`), the cell leaves with it
+ * so no empty cell is left behind. Dropping an element beside itself changes
+ * nothing.
+ */
+export function moveBeside(
+  src: string,
+  from: number,
+  fromCell: number | undefined,
+  targetPos: number,
+  side: BesideSide,
+  cellPos?: number,
+): string {
+  if (from === targetPos) return src;
+  const fromEnd = elementEnd(src, from);
+  if (fromEnd === -1) return src;
+  const element = src.slice(from, fromEnd);
+
+  const removeAt = fromCell ?? from;
+  const removeEnd = elementEnd(src, removeAt);
+  if (removeEnd === -1 || (targetPos >= removeAt && targetPos < removeEnd)) return src;
+  const without = removeElement(src, removeAt);
+  const removed = src.length - without.length;
+  const shift = (pos: number) => (pos > removeAt ? pos - removed : pos);
+
+  return placeBeside(
+    without,
+    element,
+    shift(targetPos),
+    side,
+    cellPos === undefined ? undefined : shift(cellPos),
+  );
 }

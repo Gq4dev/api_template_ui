@@ -9,15 +9,30 @@
 // data-src-pos marks of annotateSourcePositions) and the parent rewrites the
 // source, which re-renders the frame.
 import { isDroppableSnippet } from "./create/blockSnippets";
-import { POS_ATTR, type ImageAlign } from "./create/placement.logic";
+import { POS_ATTR, type BesideSide, type ImageAlign } from "./create/placement.logic";
 
 export type PickSide = "before" | "after";
 
-/** A new snippet from the catalogue, or a block already in the template. */
-export type DropPayload = { kind: "new"; snippet: string } | { kind: "move"; from: number };
+/**
+ * A new snippet from the catalogue, or a block already in the template.
+ * `fromCell` is the row cell a moved image sat alone in, which leaves with it.
+ */
+export type DropPayload =
+  | { kind: "new"; snippet: string }
+  | { kind: "move"; from: number; fromCell?: number };
+
+/**
+ * Where a drop lands: above/below a block, or left/right of an image. `cell`
+ * is the row cell that image sits alone in, so a drop beside it grows the row.
+ */
+export interface DropTarget {
+  pos: number;
+  side: PickSide | BesideSide;
+  cell?: number;
+}
 
 export interface DesignHandlers {
-  onDrop: (payload: DropPayload, target: number, side: PickSide) => void;
+  onDrop: (payload: DropPayload, target: DropTarget) => void;
   onResize: (pos: number, width: number) => void;
   onAlign: (pos: number, align: ImageAlign) => void;
   onDelete: (pos: number) => void;
@@ -48,7 +63,7 @@ const STYLE = `
     cursor: text; }
   [${UI_ATTR}] { position: fixed; z-index: 2147483647; box-sizing: border-box;
     font: 12px/1 Arial, sans-serif; }
-  [${UI_ATTR}="line"] { height: 3px; background: ${ACCENT}; border-radius: 2px;
+  [${UI_ATTR}="line"] { background: ${ACCENT}; border-radius: 2px;
     pointer-events: none; display: none; }
   [${UI_ATTR}="box"] { border: 2px solid ${ACCENT}; pointer-events: none; display: none; }
   [${UI_ATTR}="handle"] { width: 12px; height: 12px; background: #fff;
@@ -120,6 +135,14 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
   const posOf = (el: Element) => Number(el.getAttribute(POS_ATTR));
   const isImage = (el: Element | null): el is HTMLImageElement =>
     el instanceof view.HTMLImageElement && el.hasAttribute(POS_ATTR);
+
+  /** The marked <td> an image sits alone in (a row built by placeBeside). */
+  function cellOf(image: Element): number | undefined {
+    const parent = image.parentElement;
+    return parent?.tagName === "TD" && parent.hasAttribute(POS_ATTR) && parent.children.length === 1
+      ? posOf(parent)
+      : undefined;
+  }
 
   /** The block a target belongs to: the closest marked element that is a block. */
   function blockOf(target: EventTarget | null): HTMLElement | null {
@@ -286,7 +309,7 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
   });
 
   // --- drag and drop ----------------------------------------------------------
-  let target: { pos: number; side: PickSide } | null = null;
+  let target: DropTarget | null = null;
 
   const accepts = (event: DragEvent) => {
     const types = Array.from(event.dataTransfer?.types ?? []);
@@ -306,7 +329,11 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
       event.preventDefault();
       return;
     }
-    event.dataTransfer.setData(MOVE_MIME, String(posOf(el)));
+    const fromCell = isImage(el) ? cellOf(el) : undefined;
+    event.dataTransfer.setData(
+      MOVE_MIME,
+      JSON.stringify({ from: posOf(el), fromCell }),
+    );
     event.dataTransfer.effectAllowed = "move";
     select(null);
   });
@@ -320,9 +347,18 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
     }
     event.preventDefault();
     const r = el.getBoundingClientRect();
-    const side: PickSide = event.clientY < r.top + r.height / 2 ? "before" : "after";
-    target = { pos: posOf(el), side };
-    place(line, r.left, (side === "before" ? r.top : r.bottom) - 2, r.width);
+    // The outer thirds of an image mean "beside it"; anywhere else, above or
+    // below the block.
+    const edge = r.width / 3;
+    if (isImage(el) && (event.clientX < r.left + edge || event.clientX > r.right - edge)) {
+      const side: BesideSide = event.clientX < r.left + edge ? "left" : "right";
+      target = { pos: posOf(el), side, cell: cellOf(el) };
+      place(line, (side === "left" ? r.left : r.right) - 2, r.top, 3, r.height);
+    } else {
+      const side: PickSide = event.clientY < r.top + r.height / 2 ? "before" : "after";
+      target = { pos: posOf(el), side };
+      place(line, r.left, (side === "before" ? r.top : r.bottom) - 2, r.width, 3);
+    }
     line.style.display = "block";
   });
 
@@ -340,11 +376,25 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
     const from = event.dataTransfer.getData(MOVE_MIME);
     if (snippet) {
       // Any page can put data under this type in a drag; only known shapes get in.
-      if (isDroppableSnippet(snippet)) handlers()?.onDrop({ kind: "new", snippet }, at.pos, at.side);
+      if (isDroppableSnippet(snippet)) handlers()?.onDrop({ kind: "new", snippet }, at);
     } else if (from !== "") {
-      handlers()?.onDrop({ kind: "move", from: Number(from) }, at.pos, at.side);
+      const moved = parseMove(from);
+      if (moved) handlers()?.onDrop({ kind: "move", ...moved }, at);
     }
   });
 
   return true;
+}
+
+/** Reads a move payload; anything malformed is ignored rather than guessed. */
+function parseMove(raw: string): { from: number; fromCell?: number } | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== "object" || value === null) return null;
+    const { from, fromCell } = value as { from?: unknown; fromCell?: unknown };
+    if (typeof from !== "number") return null;
+    return typeof fromCell === "number" ? { from, fromCell } : { from };
+  } catch {
+    return null;
+  }
 }

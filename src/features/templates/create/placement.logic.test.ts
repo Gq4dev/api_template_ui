@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   POS_ATTR,
   annotateSourcePositions,
+  moveBeside,
   moveElement,
+  placeBeside,
   placeSnippet,
   removeElement,
   replaceElementText,
@@ -210,5 +212,81 @@ describe("textEditable / replaceElementText", () => {
     const src = "<p>A&amp;B</p>";
     expect(textEditable(src, 0)).toBe(true);
     expect(replaceElementText(src, 0, "A&B")).toBe("<p>A&amp;B</p>");
+  });
+});
+
+describe("placeBeside", () => {
+  const A = '<img src="a" />';
+  const B = '<img src="b" />';
+
+  it("wraps a lone image and the new one in a one-row table, in order", () => {
+    const src = `<p>x</p>${A}<p>y</p>`;
+    const right = placeBeside(src, B, src.indexOf("<img"), "right");
+    expect(right.startsWith("<p>x</p><table")).toBe(true);
+    expect(right.endsWith("</table><p>y</p>")).toBe(true);
+    expect(right.indexOf('src="a"')).toBeLessThan(right.indexOf('src="b"'));
+    expect(right.match(/<td/g)).toHaveLength(2);
+    expect(right).toContain('role="presentation"');
+
+    const left = placeBeside(src, B, src.indexOf("<img"), "left");
+    expect(left.indexOf('src="b"')).toBeLessThan(left.indexOf('src="a"'));
+  });
+
+  it("adds a cell next to the target's cell when it is already in a row", () => {
+    const row = placeBeside(A, B, 0, "right");
+    const cell = row.indexOf("<td", row.indexOf('src="a"') - 80);
+    const aCell = row.lastIndexOf("<td", row.indexOf('src="a"'));
+    expect(cell).toBeGreaterThanOrEqual(0);
+    const C = '<img src="c" />';
+    const out = placeBeside(row, C, row.indexOf('<img src="b"'), "right", row.lastIndexOf("<td", row.indexOf('src="b"')));
+    expect(out.match(/<td/g)).toHaveLength(3);
+    expect(out.match(/<table/g)).toHaveLength(1);
+    expect(out.indexOf('src="b"')).toBeLessThan(out.indexOf('src="c"'));
+    const left = placeBeside(row, C, row.indexOf('<img src="a"'), "left", aCell);
+    expect(left.indexOf('src="c"')).toBeLessThan(left.indexOf('src="a"'));
+    expect(left.match(/<table/g)).toHaveLength(1);
+  });
+
+  it("ignores a target that is not a tag start", () => {
+    expect(placeBeside("abc", B, 1, "right")).toBe("abc");
+  });
+});
+
+describe("moveBeside", () => {
+  const A = '<img src="a" />';
+  const B = '<img src="b" />';
+
+  it("moves an image out of its place and next to another one", () => {
+    const src = `${A}\n<p>x</p>\n${B}`;
+    const out = moveBeside(src, 0, undefined, src.indexOf('<img src="b"'), "left");
+    expect(out.startsWith("<p>x</p>")).toBe(true);
+    expect(out.match(/<table/g)).toHaveLength(1);
+    expect(out.indexOf('src="a"')).toBeLessThan(out.indexOf('src="b"'));
+    expect(out.match(/src="a"/g)).toHaveLength(1);
+  });
+
+  it("moving out of a row above or below also takes the cell along", () => {
+    const row = placeBeside(A, B, 0, "right");
+    const src = `<p>x</p>
+${row}`;
+    const bCell = src.lastIndexOf("<td", src.indexOf('src="b"'));
+    const out = moveElement(src, src.indexOf('<img src="b"'), 0, "before", bCell);
+    expect(out.startsWith('<img src="b" />')).toBe(true);
+    expect(out.match(/<td/g)).toHaveLength(1);
+  });
+
+  it("takes its cell along when the image leaves a row", () => {
+    const row = placeBeside(A, B, 0, "right");
+    const src = `${row}\n<p>x</p>\n<img src="c" />`;
+    const bCell = src.lastIndexOf("<td", src.indexOf('src="b"'));
+    const out = moveBeside(src, src.indexOf('<img src="b"'), bCell, src.indexOf('<img src="c"'), "right");
+    // The first row keeps one cell; b now sits in a new row with c.
+    expect(out.match(/<table/g)).toHaveLength(2);
+    expect(out.match(/<td/g)).toHaveLength(3);
+    expect(out.indexOf('src="c"')).toBeLessThan(out.indexOf('src="b"'));
+  });
+
+  it("does nothing when an image is dropped beside itself", () => {
+    expect(moveBeside(A, 0, undefined, 0, "right")).toBe(A);
   });
 });
