@@ -5,7 +5,10 @@ import {
   moveElement,
   placeSnippet,
   removeElement,
+  replaceElementText,
+  setImageAlign,
   setImageWidth,
+  textEditable,
 } from "./placement.logic";
 
 describe("annotateSourcePositions", () => {
@@ -151,5 +154,61 @@ describe("setImageWidth", () => {
 
   it("only touches images", () => {
     expect(setImageWidth('<p width="1">a</p>', 0, 50)).toBe('<p width="1">a</p>');
+  });
+});
+
+describe("setImageAlign", () => {
+  const img = '<img src="x" style="display:block;border:0;max-width:100%;margin:0 auto;" />';
+
+  it("aligns left, center and right through the margins", () => {
+    expect(setImageAlign(img, 0, "left")).toContain("margin:0 auto 0 0");
+    expect(setImageAlign(img, 0, "center")).toContain("margin:0 auto;");
+    expect(setImageAlign(img, 0, "right")).toContain("margin:0 0 0 auto");
+  });
+
+  it("replaces every margin declaration and keeps the rest of the style", () => {
+    const out = setImageAlign(
+      '<img src="x" style="margin-left:4px;display:block;margin-right:2px;border:0" />',
+      0,
+      "right",
+    );
+    expect(out).toBe('<img src="x" style="display:block;border:0;margin:0 0 0 auto" />');
+  });
+
+  it("adds a block style when the image has none", () => {
+    expect(setImageAlign('<img src="x">', 0, "left")).toBe(
+      '<img src="x" style="display:block;margin:0 auto 0 0">',
+    );
+  });
+
+  it("only touches images", () => {
+    expect(setImageAlign("<p>a</p>", 0, "left")).toBe("<p>a</p>");
+  });
+});
+
+describe("textEditable / replaceElementText", () => {
+  it("allows plain text and rewrites only the content, escaping markup", () => {
+    const src = '<p style="x">Hola</p><p>b</p>';
+    expect(textEditable(src, 0)).toBe(true);
+    expect(replaceElementText(src, 0, "Chau <b> & más")).toBe(
+      '<p style="x">Chau &lt;b&gt; &amp; más</p><p>b</p>',
+    );
+  });
+
+  it("refuses text that comes from Jinja or holds child tags", () => {
+    expect(textEditable("<p>Hola {{ name }}</p>", 0)).toBe(false);
+    expect(textEditable("<p>{% if a %}x{% endif %}</p>", 0)).toBe(false);
+    expect(textEditable("<p>Hola <strong>vos</strong></p>", 0)).toBe(false);
+    expect(replaceElementText("<p>Hola {{ name }}</p>", 0, "x")).toBe("<p>Hola {{ name }}</p>");
+  });
+
+  it("refuses void elements", () => {
+    expect(textEditable('<img src="x">', 0)).toBe(false);
+  });
+
+  it("keeps entities the author wrote when the text is unchanged in meaning", () => {
+    const src = "<p>A&amp;B</p>";
+    expect(textEditable(src, 0)).toBe(true);
+    expect(replaceElementText(src, 0, "A&B")).toBe("<p>A&amp;B</p>");
   });
 });

@@ -210,6 +210,9 @@ export function PreviewPanel({
   );
 }
 
+// The canvas, not a thumbnail: tall enough to see a whole mail while editing.
+const DESIGN_HEIGHT = 680;
+
 function DesignView({ design }: { design: PreviewDesign }) {
   const rendered = design.result && design.result.ok ? design.result : null;
   return (
@@ -221,14 +224,19 @@ function DesignView({ design }: { design: PreviewDesign }) {
         el footer de la plataforma no se editan acá.
       </Text>
       <Group gap="sm" align="flex-start" wrap="nowrap">
-        <DesignCatalogue />
+        <DesignCatalogue height={DESIGN_HEIGHT} />
         <Box style={{ flex: 1, minWidth: 0 }}>
           {design.isRendering && !rendered ? (
             <Center py="xl">
               <Loader size="sm" />
             </Center>
           ) : rendered ? (
-            <RenderedEmail subject={rendered.subject} html={rendered.html} design={design.handlers} />
+            <RenderedEmail
+              subject={rendered.subject}
+              html={rendered.html}
+              height={DESIGN_HEIGHT}
+              design={design.handlers}
+            />
           ) : (
             <Text size="sm" c="dimmed">
               No se pudo renderizar la vista de diseño. Corregí el HTML body o

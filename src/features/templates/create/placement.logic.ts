@@ -208,3 +208,85 @@ export function setImageWidth(src: string, pos: number, width: number): string {
   });
   return src.slice(0, pos) + tag + src.slice(openEnd);
 }
+
+export type ImageAlign = "left" | "center" | "right";
+
+const ALIGN_MARGIN: Record<ImageAlign, string> = {
+  left: "margin:0 auto 0 0",
+  center: "margin:0 auto",
+  right: "margin:0 0 0 auto",
+};
+
+/**
+ * Aligns the <img> at `pos` by its margins (it is a block, so auto margins
+ * place it). Every margin declaration is replaced; the rest of the style stays.
+ */
+export function setImageAlign(src: string, pos: number, align: ImageAlign): string {
+  const match = TAG_START.exec(src.slice(pos, pos + 64));
+  if (!match || match[1].toLowerCase() !== "img") return src;
+  const openEnd = tagClose(src, pos);
+  if (openEnd === -1) return src;
+  let tag = src.slice(pos, openEnd);
+
+  if (STYLE_ATTR.test(tag)) {
+    tag = tag.replace(STYLE_ATTR, (_all, prefix: string, quoted: string, dq?: string, sq?: string) => {
+      const style = dq ?? sq ?? "";
+      const decls = style
+        .split(";")
+        .map((d) => d.trim())
+        .filter((d) => d !== "" && !/^margin(-(left|right|top|bottom))?\s*:/i.test(d));
+      if (!decls.some((d) => /^display\s*:/i.test(d))) decls.unshift("display:block");
+      decls.push(ALIGN_MARGIN[align]);
+      const quote = quoted[0];
+      const trailing = style.trim().endsWith(";") ? ";" : "";
+      return `${prefix}${quote}${decls.join(";")}${trailing}${quote}`;
+    });
+  } else {
+    tag = tag.replace(/\s*\/?>$/, (end) => ` style="display:block;${ALIGN_MARGIN[align]}"${end}`);
+  }
+  return src.slice(0, pos) + tag + src.slice(openEnd);
+}
+
+/** [start, end) of the content between the element's tags, or null. */
+function innerRange(src: string, pos: number): [number, number] | null {
+  const match = TAG_START.exec(src.slice(pos, pos + 64));
+  if (!match || VOID_TAGS.has(match[1].toLowerCase())) return null;
+  const openEnd = tagClose(src, pos);
+  if (openEnd === -1 || src[openEnd - 2] === "/") return null;
+  const end = elementEnd(src, pos);
+  if (end === -1) return null;
+  return [openEnd, src.lastIndexOf("</", end - 1)];
+}
+
+/** Text whose source is free of child tags and Jinja can be edited in place. */
+const NOT_PLAIN = /<|\{\{|\{%|\{#/;
+
+export function textEditable(src: string, pos: number): boolean {
+  const range = innerRange(src, pos);
+  return range !== null && !NOT_PLAIN.test(src.slice(range[0], range[1]));
+}
+
+const ENTITIES: Record<string, string> = {
+  "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&nbsp;": "\u00a0",
+};
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (e) => ENTITIES[e]);
+}
+
+function escapeText(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
+ * Replaces the plain-text content of the element at `pos`. Unchanged when the
+ * content is not plain text (see textEditable) or means the same as before,
+ * so an author's own entities survive a no-op edit.
+ */
+export function replaceElementText(src: string, pos: number, text: string): string {
+  const range = innerRange(src, pos);
+  if (!range) return src;
+  const inner = src.slice(range[0], range[1]);
+  if (NOT_PLAIN.test(inner) || decodeEntities(inner) === text) return src;
+  return src.slice(0, range[0]) + escapeText(text) + src.slice(range[1]);
+}

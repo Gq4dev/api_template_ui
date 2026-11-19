@@ -232,3 +232,35 @@ function clamp(value: number, min: number, max: number): number {
   if (Number.isNaN(value)) return max;
   return Math.min(Math.max(value, min), max);
 }
+
+/**
+ * Layout blocks for design mode. A div with a border rather than <hr>: mail
+ * clients disagree on <hr>'s colour and margins, while a bordered div renders
+ * the same everywhere. The &nbsp; and zero font-size keep an empty div from
+ * collapsing in clients that ignore its height.
+ */
+export const LAYOUT_BLOCKS = [
+  {
+    id: "separator",
+    label: "Separador",
+    snippet:
+      '<div style="border-top:1px solid #E0E0E0;margin:16px 0;font-size:0;line-height:0;">&nbsp;</div>',
+  },
+  {
+    id: "spacer",
+    label: "Espacio",
+    snippet: '<div style="height:24px;font-size:0;line-height:0;">&nbsp;</div>',
+  },
+] as const;
+
+const LAYOUT_SNIPPETS = new Set<string>(LAYOUT_BLOCKS.map((b) => b.snippet));
+
+/**
+ * What design mode accepts from a drag: a lone <img> or one of the layout
+ * blocks, exactly. Any page can put data under the drag type, so nothing else
+ * gets into the template this way.
+ */
+export function isDroppableSnippet(snippet: string): boolean {
+  const s = snippet.trim();
+  return /^<img\s[^<]*>$/.test(s) || LAYOUT_SNIPPETS.has(s);
+}

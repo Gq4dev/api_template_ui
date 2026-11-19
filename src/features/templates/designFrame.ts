@@ -1,5 +1,6 @@
-// Design mode for the rendered preview: drop catalogue images in, select an
-// image, drag it elsewhere, resize it from its corner, delete it.
+// Design mode for the rendered preview: drop catalogue images and layout
+// blocks in; select a block to drag it elsewhere or delete it; resize and align
+// images; double-click plain text to edit it in place.
 //
 // Everything here runs in the PARENT page against the frame's document, which
 // is reachable because design mode renders the frame with allow-same-origin.
@@ -7,38 +8,59 @@
 // template either: every gesture is reported as a source offset (the
 // data-src-pos marks of annotateSourcePositions) and the parent rewrites the
 // source, which re-renders the frame.
-import { POS_ATTR } from "./create/placement.logic";
+import { isDroppableSnippet } from "./create/blockSnippets";
+import { POS_ATTR, type ImageAlign } from "./create/placement.logic";
 
 export type PickSide = "before" | "after";
 
-/** A new snippet from the catalogue, or an image already in the template. */
+/** A new snippet from the catalogue, or a block already in the template. */
 export type DropPayload = { kind: "new"; snippet: string } | { kind: "move"; from: number };
 
 export interface DesignHandlers {
   onDrop: (payload: DropPayload, target: number, side: PickSide) => void;
   onResize: (pos: number, width: number) => void;
+  onAlign: (pos: number, align: ImageAlign) => void;
   onDelete: (pos: number) => void;
+  /** Whether the element's source text is plain (no Jinja, no child tags). */
+  canEditText: (pos: number) => boolean;
+  onText: (pos: number, text: string) => void;
 }
 
-/** dataTransfer type a catalogue thumbnail carries its <img> snippet in. */
+/** dataTransfer type a catalogue item carries its snippet in. */
 export const SNIPPET_MIME = "application/x-nta-snippet";
 const MOVE_MIME = "application/x-nta-move";
 
 const UI_ATTR = "data-nta-ui";
 const ACCENT = "#4c6ef5";
 
+// Parts of a block, not blocks: selecting or moving them alone would break the
+// table or the sentence they belong to, so a click on them selects the block
+// that contains them instead.
+const NOT_BLOCKS = new Set([
+  "TD", "TH", "TR", "TBODY", "THEAD", "TFOOT", "LI", "SPAN", "STRONG", "B",
+  "EM", "I", "U", "A", "BR", "SUP", "SUB", "SMALL", "FONT",
+]);
+
 const STYLE = `
   [${POS_ATTR}] { cursor: default; }
   img[${POS_ATTR}] { cursor: grab; }
-  [${UI_ATTR}] { position: fixed; z-index: 2147483647; box-sizing: border-box; }
+  [${POS_ATTR}][contenteditable="true"] { outline: 2px solid ${ACCENT}; outline-offset: 2px;
+    cursor: text; }
+  [${UI_ATTR}] { position: fixed; z-index: 2147483647; box-sizing: border-box;
+    font: 12px/1 Arial, sans-serif; }
   [${UI_ATTR}="line"] { height: 3px; background: ${ACCENT}; border-radius: 2px;
     pointer-events: none; display: none; }
   [${UI_ATTR}="box"] { border: 2px solid ${ACCENT}; pointer-events: none; display: none; }
   [${UI_ATTR}="handle"] { width: 12px; height: 12px; background: #fff;
     border: 2px solid ${ACCENT}; border-radius: 2px; cursor: nwse-resize; display: none; }
-  [${UI_ATTR}="delete"] { width: 20px; height: 20px; border-radius: 10px; border: 0;
-    background: #fa5252; color: #fff; font: bold 12px/20px Arial, sans-serif;
-    text-align: center; cursor: pointer; display: none; padding: 0; }
+  [${UI_ATTR}="bar"] { display: none; gap: 2px; padding: 2px; background: #fff;
+    border: 1px solid #dee2e6; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+  [${UI_ATTR}="bar"] button { border: 0; background: transparent; border-radius: 4px;
+    min-width: 24px; height: 22px; cursor: pointer; color: #343a40; font-size: 13px; }
+  [${UI_ATTR}="bar"] button:hover { background: #edf2ff; }
+  [${UI_ATTR}="bar"] button[data-danger] { color: #e03131; }
+  [${UI_ATTR}="toast"] { display: none; padding: 6px 10px; background: #343a40; color: #fff;
+    border-radius: 6px; max-width: 260px; line-height: 1.4; pointer-events: none; }
 `;
 
 /**
@@ -58,8 +80,9 @@ export function attachDesignMode(doc: Document, handlers: () => DesignHandlers |
 }
 
 function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolean {
-  const view = doc.defaultView;
-  if (!view || !doc.body) return false;
+  const maybeView = doc.defaultView;
+  if (!maybeView || !doc.body) return false;
+  const view: Window & typeof globalThis = maybeView;
 
   const style = doc.createElement("style");
   style.textContent = STYLE;
@@ -74,75 +97,170 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
   const line = ui("line");
   const box = ui("box");
   const handle = ui("handle");
-  const del = ui("delete", "button");
-  del.textContent = "✕";
-  del.title = "Quitar imagen";
+  const bar = ui("bar");
+  const toast = ui("toast");
+
+  const button = (label: string, title: string, onClick: () => void, danger = false) => {
+    const b = doc.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.title = title;
+    if (danger) b.setAttribute("data-danger", "");
+    b.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onClick();
+    });
+    bar.appendChild(b);
+    return b;
+  };
 
   const isUi = (target: EventTarget | null) =>
     target instanceof view.Element && target.closest(`[${UI_ATTR}]`) !== null;
-  const marked = (target: EventTarget | null) =>
-    target instanceof view.Element ? target.closest(`[${POS_ATTR}]`) : null;
   const posOf = (el: Element) => Number(el.getAttribute(POS_ATTR));
   const isImage = (el: Element | null): el is HTMLImageElement =>
     el instanceof view.HTMLImageElement && el.hasAttribute(POS_ATTR);
 
+  /** The block a target belongs to: the closest marked element that is a block. */
+  function blockOf(target: EventTarget | null): HTMLElement | null {
+    let el = target instanceof view.Element ? target.closest(`[${POS_ATTR}]`) : null;
+    while (el && NOT_BLOCKS.has(el.tagName)) {
+      el = el.parentElement?.closest(`[${POS_ATTR}]`) ?? null;
+    }
+    return el as HTMLElement | null;
+  }
+
+  // --- toast ------------------------------------------------------------------
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  function say(message: string, near: DOMRect) {
+    toast.textContent = message;
+    toast.style.left = `${Math.max(4, near.left)}px`;
+    toast.style.top = `${Math.max(4, near.top - 34)}px`;
+    toast.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast.style.display = "none"), 2600);
+  }
+
   // --- selection --------------------------------------------------------------
-  let selected: HTMLImageElement | null = null;
+  let selected: HTMLElement | null = null;
+  let editing: HTMLElement | null = null;
+
+  const alignButtons = [
+    button("⬅", "Alinear a la izquierda", () => align("left")),
+    button("⬌", "Centrar", () => align("center")),
+    button("➡", "Alinear a la derecha", () => align("right")),
+  ];
+  button("✕", "Quitar", () => selected && handlers()?.onDelete(posOf(selected)), true);
+
+  function align(where: ImageAlign) {
+    if (selected && isImage(selected)) handlers()?.onAlign(posOf(selected), where);
+  }
 
   function place(el: HTMLElement, left: number, top: number, width?: number, height?: number) {
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
     if (width !== undefined) el.style.width = `${width}px`;
     if (height !== undefined) el.style.height = `${height}px`;
-    el.style.display = "block";
   }
 
   function drawSelection() {
-    if (!selected) {
-      for (const el of [box, handle, del]) el.style.display = "none";
-      return;
-    }
+    const show = selected !== null && editing === null;
+    box.style.display = show ? "block" : "none";
+    bar.style.display = show ? "flex" : "none";
+    handle.style.display = show && isImage(selected) ? "block" : "none";
+    if (!show || !selected) return;
+    for (const b of alignButtons) b.style.display = isImage(selected) ? "inline-block" : "none";
     const r = selected.getBoundingClientRect();
     place(box, r.left - 3, r.top - 3, r.width + 6, r.height + 6);
     place(handle, r.right - 4, r.bottom - 4);
-    place(del, r.right - 8, r.top - 14);
+    place(bar, r.left - 3, Math.max(2, r.top - 34));
   }
 
-  function select(next: HTMLImageElement | null) {
+  function select(next: HTMLElement | null) {
+    if (selected && selected !== next && !isImage(selected)) selected.removeAttribute("draggable");
     selected = next;
+    // Images drag natively; any other block becomes draggable while selected,
+    // so dragging to select text elsewhere keeps working.
+    if (selected && !isImage(selected)) selected.setAttribute("draggable", "true");
     drawSelection();
   }
 
   doc.addEventListener("scroll", drawSelection, true);
   view.addEventListener("resize", drawSelection);
 
-  // A click selects an image and never follows a link or submits anything.
+  // A click selects a block and never follows a link or submits anything.
   doc.addEventListener(
     "click",
     (event) => {
       if (isUi(event.target)) return;
+      if (editing && event.target instanceof view.Node && editing.contains(event.target)) return;
       event.preventDefault();
-      const el = marked(event.target);
-      select(isImage(el) ? el : null);
+      select(blockOf(event.target));
     },
     true,
   );
 
-  del.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (selected) handlers()?.onDelete(posOf(selected));
-  });
-
   doc.addEventListener("keydown", (event) => {
-    if (!selected || (event.key !== "Delete" && event.key !== "Backspace")) return;
+    if (editing || !selected) return;
+    if (event.key !== "Delete" && event.key !== "Backspace") return;
     event.preventDefault();
     handlers()?.onDelete(posOf(selected));
   });
 
+  // --- inline text ------------------------------------------------------------
+  doc.addEventListener("dblclick", (event) => {
+    if (isUi(event.target) || editing) return;
+    const el = event.target instanceof view.Element ? event.target.closest(`[${POS_ATTR}]`) : null;
+    if (!(el instanceof view.HTMLElement) || isImage(el)) return;
+    event.preventDefault();
+    if (!handlers()?.canEditText(posOf(el))) {
+      say("Este texto sale de variables o tiene formato: editalo en el HTML.", el.getBoundingClientRect());
+      return;
+    }
+    startEditing(el);
+  });
+
+  function startEditing(el: HTMLElement) {
+    const original = el.textContent ?? "";
+    editing = el;
+    el.removeAttribute("draggable");
+    el.setAttribute("contenteditable", "true");
+    drawSelection();
+    el.focus();
+    const range = doc.createRange();
+    range.selectNodeContents(el);
+    const sel = view.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+
+    const finish = (commit: boolean) => {
+      el.removeEventListener("keydown", onKey);
+      el.removeEventListener("blur", onBlur);
+      el.removeAttribute("contenteditable");
+      editing = null;
+      const text = el.textContent ?? "";
+      if (!commit) el.textContent = original;
+      drawSelection();
+      if (commit && text !== original) handlers()?.onText(posOf(el), text);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      } else if (e.key === "Enter" && !e.shiftKey) {
+        // One line of text per element: Enter saves rather than adding a <br>.
+        e.preventDefault();
+        finish(true);
+      }
+    };
+    const onBlur = () => finish(true);
+    el.addEventListener("keydown", onKey);
+    el.addEventListener("blur", onBlur);
+  }
+
   // --- resize -----------------------------------------------------------------
   handle.addEventListener("pointerdown", (event) => {
-    if (!selected) return;
+    if (!selected || !isImage(selected)) return;
     event.preventDefault();
     event.stopPropagation();
     const image = selected;
@@ -180,21 +298,22 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
     target = null;
   }
 
-  // Only images move; anything else the author wrote stays put.
+  // Images and the selected block move; nothing else starts a drag.
   doc.addEventListener("dragstart", (event) => {
-    const el = marked(event.target);
-    if (!isImage(el) || !event.dataTransfer) {
+    const el = blockOf(event.target);
+    const movable = el && (isImage(el) || el === selected);
+    if (!movable || editing || !event.dataTransfer) {
       event.preventDefault();
       return;
     }
-    select(null);
     event.dataTransfer.setData(MOVE_MIME, String(posOf(el)));
     event.dataTransfer.effectAllowed = "move";
+    select(null);
   });
 
   doc.addEventListener("dragover", (event) => {
     if (!accepts(event)) return;
-    const el = marked(event.target);
+    const el = blockOf(event.target);
     if (!el) {
       hideLine();
       return;
@@ -204,6 +323,7 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
     const side: PickSide = event.clientY < r.top + r.height / 2 ? "before" : "after";
     target = { pos: posOf(el), side };
     place(line, r.left, (side === "before" ? r.top : r.bottom) - 2, r.width);
+    line.style.display = "block";
   });
 
   doc.addEventListener("dragleave", (event) => {
@@ -218,14 +338,12 @@ function wire(doc: Document, handlers: () => DesignHandlers | undefined): boolea
     if (!at || !event.dataTransfer) return;
     const snippet = event.dataTransfer.getData(SNIPPET_MIME);
     const from = event.dataTransfer.getData(MOVE_MIME);
-    // Any page can put data under this type in a drag, so only a lone <img>
-    // gets in; anything else dropped here is ignored.
     if (snippet) {
-      if (/^<img\s[^<]*>$/.test(snippet.trim())) {
-        handlers()?.onDrop({ kind: "new", snippet }, at.pos, at.side);
-      }
+      // Any page can put data under this type in a drag; only known shapes get in.
+      if (isDroppableSnippet(snippet)) handlers()?.onDrop({ kind: "new", snippet }, at.pos, at.side);
+    } else if (from !== "") {
+      handlers()?.onDrop({ kind: "move", from: Number(from) }, at.pos, at.side);
     }
-    else if (from !== "") handlers()?.onDrop({ kind: "move", from: Number(from) }, at.pos, at.side);
   });
 
   return true;

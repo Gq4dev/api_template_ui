@@ -5,6 +5,8 @@ import {
   alignWrap,
   catalogueImageSnippet,
   colorWrap,
+  isDroppableSnippet,
+  LAYOUT_BLOCKS,
   insertSnippet,
   variableSnippet,
   wrapSelection,
@@ -190,5 +192,20 @@ describe("catalogueImageSnippet", () => {
   it("escapes characters that would break out of an attribute", () => {
     const out = catalogueImageSnippet({ ...image, name: 'a "b" <c> & d' });
     expect(out).toContain('alt="a &quot;b&quot; &lt;c&gt; &amp; d"');
+  });
+});
+
+describe("isDroppableSnippet", () => {
+  it("accepts a catalogue image and the layout blocks", () => {
+    expect(
+      isDroppableSnippet(catalogueImageSnippet({ name: "a", publicUrl: "https://x/y", width: 10 })),
+    ).toBe(true);
+    for (const block of LAYOUT_BLOCKS) expect(isDroppableSnippet(block.snippet)).toBe(true);
+  });
+
+  it("rejects anything else, including an image wrapped in markup", () => {
+    expect(isDroppableSnippet("<p>hola</p>")).toBe(false);
+    expect(isDroppableSnippet('<img src="x"><script>x</script>')).toBe(false);
+    expect(isDroppableSnippet("{{ secret }}")).toBe(false);
   });
 });

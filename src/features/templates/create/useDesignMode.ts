@@ -9,7 +9,10 @@ import {
   moveElement,
   placeSnippet,
   removeElement,
+  replaceElementText,
+  setImageAlign,
   setImageWidth,
+  textEditable,
 } from "./placement.logic";
 
 interface UseDesignModeArgs {
@@ -27,7 +30,9 @@ interface UseDesignModeArgs {
  * The annotated copy is never written anywhere; only the rewritten source is.
  */
 export function useDesignMode({ html, onHtmlChange, request }: UseDesignModeArgs) {
-  const [active, setActive] = useState(false);
+  // On by default: authoring happens in the preview, the HTML is secondary.
+  // It shows as soon as a preview can render; turning it off is remembered.
+  const [active, setActive] = useState(true);
   const mutation = useJinjaPreview();
   // Typing re-renders a beat later; a gesture's rewrite should not wait long.
   const [debouncedHtml] = useDebouncedValue(html, 200);
@@ -75,10 +80,14 @@ export function useDesignMode({ html, onHtmlChange, request }: UseDesignModeArgs
           : moveElement(src, payload.from, target, side),
       ),
     onResize: (pos, width) => rewrite((src) => setImageWidth(src, pos, width)),
+    onAlign: (pos, align) => rewrite((src) => setImageAlign(src, pos, align)),
     onDelete: (pos) => rewrite((src) => removeElement(src, pos)),
+    canEditText: (pos) => renderedFor.current === html && textEditable(html, pos),
+    onText: (pos, text) => rewrite((src) => replaceElementText(src, pos, text)),
   };
 
-  const design: PreviewDesign | null = active
+  const design: PreviewDesign | null =
+    active && request
     ? {
         result: mutation.data ?? null,
         isRendering: mutation.isPending,
